@@ -165,7 +165,3 @@ pdflatex Report.tex
 ```
 
 Requires a LaTeX distribution with the `llncs` class (included in TeX Live).
-
-## License
-
-Coursework submission — Imperial College London, 2025.
