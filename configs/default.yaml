@@ -1,0 +1,126 @@
+# configs/default.yaml
+
+# === PATHS ===
+data:
+  root: null
+  modalities: ["ct_256", "mr_256"]
+  splits: ["train", "val", "test"]
+
+# === DATA PREPROCESSING ===
+preprocessing:
+  label_noise_threshold: 10
+  stride: 3
+  float_dtype: float32
+  window_size: 5
+
+# === CLASSES ===
+classes:
+  num_classes: 8
+  names:
+    0: Background
+    1: Liver
+    2: Right Kidney
+    3: Left Kidney
+    4: Spleen
+    5: Pancreas
+    6: Gallbladder
+    7: Stomach
+
+# === MODEL ===
+model:
+  encoder_channels: [64, 128, 256, 512]
+  bottleneck_channels: 1024
+  dropout: 0.1
+  evidential: true
+  edl_annealing_epochs: 10
+
+# === TRAINING ===
+training:
+  seed: 42
+  epochs: 150
+  batch_size: 16
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  optimizer: adamw
+  scheduler: cosine
+  early_stopping_patience: 20
+  loss:
+    dice_weight: 1.0
+    ce_weight: 0.5
+    edl_weight: 1.0
+    kl_weight: 0.1
+  class_weights: null
+  augmentation:
+    horizontal_flip: true
+    vertical_flip: true
+    rotation_degrees: 15
+    brightness_jitter: 0.1
+    contrast_jitter: 0.1
+    gaussian_noise_std: 0.01
+
+# === GNN (Lens 4) ===
+gnn:
+  organ_embedding_dim: 64
+  node_feature_dim: null
+  hidden_dim: 128
+  num_layers: 2
+  num_heads: 4
+  graph_stride: 3
+  min_organ_area: 10
+  intra_slice_edge_features: 3
+  inter_slice_edge_features: 4
+  gnn_epochs: 50
+  gnn_lr: 0.001
+  gnn_batch_size: 4
+
+# === LENS 1: Uncertainty ===
+uncertainty:
+  mc_dropout_passes: 20
+  epistemic_threshold: null
+
+# === LENS 2: Explainability ===
+explainability:
+  gradcam_target_layer: "encoder.layer4"
+  activation_percentile: 50
+
+# === LENS 3: 3D Plausibility ===
+plausibility:
+  marching_cubes_level: 0.5
+  min_component_size: 50
+  reference_metrics:
+    - surface_smoothness
+    - compactness
+    - connected_components
+    - volume
+    - centroid_position
+    - presence_span
+
+# === LENS 4: Volumetric Consistency ===
+volumetric:
+  uncertainty_delta_metrics:
+    - mean_epistemic_before_after
+    - mean_aleatoric_before_after
+    - prediction_flip_rate
+  graph_analysis:
+    - intra_slice_attention_patterns
+    - inter_slice_attention_patterns
+    - organ_appearance_boundary_attention
+    - leave_one_organ_out
+
+# === DISTRIBUTION SHIFT ===
+shift:
+  corruption_types: ["gaussian_noise", "gaussian_blur", "brightness", "contrast"]
+  severity_levels: [1, 2, 3, 4, 5]
+
+# === SELECTIVE PREDICTION ===
+selective_prediction:
+  dice_thresholds: [0.7, 0.75, 0.8, 0.85, 0.9]
+  coverage_steps: 20
+
+# === LOGGING ===
+logging:
+  level: INFO
+  log_to_file: true
+  log_interval_batches: 50
+  save_predictions: true
+  checkpoint_interval_epochs: 10

@@ -1,0 +1,198 @@
+\documentclass[runningheads]{llncs}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx,verbatim}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+
+\begin{document}
+
+\title{A Multi-Lens Framework for Trustworthy\\Multi-Organ Abdominal Segmentation}
+\titlerunning{Multi-Lens Trustworthy Abdominal Segmentation}
+
+\author{Andr\'es Daniel Godoy Ortiz}
+\authorrunning{A. Godoy-Ortiz}
+\institute{Imperial College London, London, UK\\
+\email{06053300 - ddg225@ic.ac.uk}}
+
+\maketitle
+
+\begin{abstract}
+Trustworthy AI in medical image segmentation requires both \emph{reliability}---knowing when to trust a prediction---and \emph{interpretability}---understanding why the model made it. This work investigates both dimensions on a provided multi-modality abdominal dataset (CT and MRI, 7 organs, 40 patients) through four complementary evaluation lenses. For reliability, the framework examines evidential uncertainty from a 2.5D U-Net with a Dirichlet-parameterised output, and 3D shape plausibility from reconstructed organ meshes. For interpretability, it analyses Grad-CAM spatial attention decomposed into target, contextual, and background components, and relational reasoning through an organ-instance graph attention network. The model achieves 0.87 mean Dice but 23\% of organ predictions fall below 0.80---a gap that motivates trust assessment. Experiments reveal that evidential uncertainty, while well-calibrated in-distribution (ECE\,=\,0.016), \emph{decreases} under distribution shift, while 3D plausibility detects structural failures and a ground-truth annotation anomaly (AUROC\,=\,0.958). The organ-instance graph bridges both dimensions: its attention weights provide interpretable organ dependency maps, while its correction confidence provides a second reliability signal from an independent computational pathway. The central finding is that these lenses fail differently: predictions trusted by one lens but flagged by another---confident yet structurally implausible, or well-calibrated yet relationally inconsistent---represent the most clinically dangerous cases, invisible to any single evaluation metric.
+
+\keywords{Trustworthy AI \and Uncertainty Quantification \and Evidential Deep Learning \and Explainability \and Medical Image Segmentation \and Graph Neural Networks}
+\end{abstract}
+
+
+% ============================================================
+\section{Introduction}
+% ============================================================
+
+Trustworthy AI in medical imaging requires both \emph{reliability}---knowing when a prediction is likely wrong---and \emph{interpretability}---understanding why it was made. Both are necessary: a model that is reliably uncertain but opaque offers no insight into its failures, while one that is interpretable but silently overconfident provides explanations for predictions that may be wrong. In multi-organ abdominal segmentation, modern architectures achieve high average Dice~\cite{isensee2021nnu} yet exhibit substantial per-slice variance. This motivates the central question: \emph{can one build \textbf{trust signals}---quantities computable without ground truth that predict whether a given segmentation is reliable---and explain why predictions succeed or fail?}
+
+This work investigates the question through four complementary evaluation lenses applied to a 2.5D Evidential U-Net trained on a provided CT/MRI dataset (7 organs, 40 patients). For \textbf{reliability}, the framework examines (i)~evidential uncertainty from a Dirichlet-parameterised output~\cite{sensoy2018evidential}, which decomposes into aleatoric and epistemic components, and (ii)~3D shape plausibility, which compares reconstructed organ meshes against anatomical reference distributions to detect structural failures invisible to pixel-level uncertainty. For \textbf{interpretability}, it examines (iii)~Grad-CAM attention~\cite{selvaraju2017gradcam} decomposed into target, contextual, and background fractions, and (iv)~an organ-instance graph attention network whose learned attention weights and leave-one-organ-out ablations reveal which organ relationships the model depends on. The graph bridges both dimensions: its attention maps serve interpretability, while its correction confidence functions as a reliability signal from a pathway independent of the U-Net's own uncertainty.
+
+The hypothesis is that trust cannot be captured by any single signal, but emerges from the \emph{structured disagreement} between signals that fail for fundamentally different reasons. This is tested by evaluating all four lenses independently and jointly under clean conditions, synthetic corruption, and cross-modality transfer.
+
+
+% ============================================================
+\section{Related Work}
+% ============================================================
+
+\subsubsection{Uncertainty Quantification for Reliability.}
+The importance of uncertainty and calibration in multi-organ segmentation is underscored by the CURVAS challenge at MICCAI~2024~\cite{curvas2025}, which jointly evaluates segmentation quality, calibration, and uncertainty across multiple annotators---reflecting the clinical reality that segmentation boundaries are inherently subjective. Lambert et al.~\cite{lambert2024trustworthy} advocate for \emph{structural uncertainty} aligned with clinically meaningful anatomy, arguing that pixel-level estimates should be aggregated to organ- or lesion-level signals to be actionable.
+
+Within this landscape, Evidential Deep Learning~\cite{sensoy2018evidential} has gained traction for producing calibrated aleatoric--epistemic decompositions in a single forward pass, with Gao et al.~\cite{gao2024edlsurvey} providing a comprehensive survey of its theoretical foundations and applications. Li et al.~\cite{li2023regionedl} adapted EDL for segmentation with a region-based Dice loss under the Dirichlet prior, demonstrating improved robustness to image corruption on brain tumour data. Zou et al.~\cite{zou2025devis} further introduced a calibrated uncertainty penalty to address EDL's tendency toward overconfidence and proposed uncertainty-aware filtering for clinical deployment. Tan et al.~\cite{tan2025edlseg} recently compared EDL against MC Dropout and Deep Ensembles for biomedical segmentation, finding that EDL yielded superior uncertainty--error correlations while requiring only a single forward pass.
+
+However, a critical limitation has emerged. Hong et al.~\cite{hong2024ood} survey OOD detection for medical imaging and find that deterministic UQ methods ``only learn to quantify uncertainty from in-distribution data.'' Shen et al.~\cite{shen2024mirage} go further, presenting evidence at NeurIPS~2024 that EDL's uncertainty capabilities under distribution shift may be ``a mirage.'' This motivates the complementary approach taken here: rather than improving pixel-level uncertainty alone, this work evaluates 3D anatomical plausibility as a structural reliability signal---inspired by shape-prior work~\cite{okada2015abdominal} but applied post-hoc for trust assessment.
+
+\subsubsection{Explainability and Interpretability.}
+Explainability in medical segmentation has largely focused on producing visual attention maps---Grad-CAM~\cite{selvaraju2017gradcam} and its variants---to help clinicians inspect which image regions influenced a prediction~\cite{sxai2024survey}. While valuable for qualitative inspection, these maps are rarely used as \emph{quantitative} trust metrics: they show where the model looks but do not score how reliable that reasoning pattern is. The present work addresses this by decomposing each organ's activation into target, contextual, and background attention fractions, converting a visual explanation into a scalar fragility indicator.
+
+At the organ-relationship level, graph architectures such as ARR-GCN~\cite{arrgcn2023} embed anatomical priors into the segmentation pipeline to improve accuracy. The organ-instance graph proposed here serves a different purpose: built on top of the U-Net's predictions, it provides interpretability through learned attention weights and leave-one-organ-out ablations that reveal \emph{which organ relationships the model depends on}---a relational form of explanation distinct from pixel-level saliency.
+
+The literature develops reliability and interpretability methods largely in parallel. This work investigates them jointly on the same predictions, examining whether their agreement and disagreement reveals failure modes that either dimension misses alone.
+
+
+% ============================================================
+\section{Methods}
+% ============================================================
+
+\subsubsection{Data and Preprocessing.}
+The dataset contains 6{,}483 pre-normalised 2D slices ($256{\times}256$) from abdominal CT and MRI scans of 40 patients (20 per modality), with pixel-level labels for 7 organs plus background. Automated verification detected a horizontal flip between modalities (liver centroid at $x{=}148$ in CT vs.\ $x{=}107$ in MR); all CT images were flipped before training to align organ positions. Label noise was cleaned by removing organ annotations smaller than 10 pixels (222 instances), and class weights were computed via median frequency balancing. Training used stride-3 subsampling to reduce inter-slice redundancy (EDA confirmed MSE\,$\approx$\,0.0002 between adjacent slices), yielding 1{,}135 effective training samples from 16 subjects.
+
+\subsubsection{2.5D Evidential U-Net.}
+The backbone is a standard U-Net encoder--decoder (channels $5 {\to} 64 {\to} 128 {\to} 256 {\to} 512$, bottleneck 1024, 31M parameters) with a 2.5D input: five adjacent slices stacked as channels, with reflection padding at volume boundaries. Instead of a softmax output, the final $1{\times}1$ convolution produces evidence $\mathbf{e} = \mathrm{softplus}(\cdot)$, from which Dirichlet concentration parameters $\boldsymbol{\alpha} = \mathbf{e} + 1$ parameterise a distribution over class probabilities. This yields per-pixel uncertainty decomposition:
+\begin{equation}
+\hat{p}_k = \frac{\alpha_k}{S}, \quad
+u_{\mathrm{epist}} = \frac{K}{S}, \quad
+u_{\mathrm{aleat}} = -\textstyle\sum_k \hat{p}_k \log \hat{p}_k
+\label{eq:edl}
+\end{equation}
+where $S = \sum_k \alpha_k$ is the Dirichlet strength and $K{=}8$ is the number of classes.
+
+The loss combines soft Dice, expected cross-entropy under the Dirichlet $\mathcal{L}_{\mathrm{CE}} = \sum_k y_k [\psi(S) - \psi(\alpha_k)]$, and KL divergence from a uniform prior applied to non-target classes with linear annealing over 10 epochs~\cite{sensoy2018evidential}:
+$\mathcal{L} = \mathcal{L}_{\mathrm{Dice}} + 0.5\,\mathcal{L}_{\mathrm{CE}} + 0.1\,\lambda_t\,\mathcal{L}_{\mathrm{KL}}$.
+Training used AdamW ($\mathrm{lr}{=}10^{-3}$, weight decay $10^{-4}$), cosine annealing, batch size 16, and early stopping on validation Dice with patience 20. Augmentation comprised random flips, rotation (${\pm}15^{\circ}$), brightness/contrast jitter, and Gaussian noise.
+
+\subsubsection{Trust Signals: Definition and Evaluation.}
+At deployment, ground-truth labels are unavailable. A \emph{trust signal} is any scalar quantity computable from the model's output, the input image, or a derived post-hoc analysis that predicts whether a given prediction is correct---without seeing the ground truth. An effective trust signal must satisfy two properties: it should \emph{rank} predictions by quality (measured by Spearman's~$\rho$ against Dice), and it should support binary \emph{accept-or-reject} decisions at a clinical threshold (measured by AUROC for predicting Dice\,$<$\,0.70). Each lens below produces one trust signal operating at a different level of abstraction: Lens~1 queries the model's \emph{internal confidence} (model-intrinsic), Lens~2 evaluates \emph{spatial grounding} of its reasoning (representation-level), Lens~3 checks the \emph{structural validity} of the predicted anatomy (geometry-level), and Lens~4 assesses \emph{relational consistency} across organ instances (cross-instance level). Lens~4 is a derived consistency model operating on the base predictions, not a second segmentation system; like the other lenses it consumes the U-Net's output and produces a scalar trust signal, but does so by reasoning over inter-organ and inter-slice relationships. A single trust signal can only detect the failure modes visible to its own computational pathway; the framework evaluates where these pathways agree, disagree, and fail.
+
+\subsubsection{Lens 1: Evidential Uncertainty.}
+\textbf{Trust signal}: mean epistemic uncertainty $u_\mathrm{epist} = K/S$ within each organ's predicted mask. This measures the model's own assessment of how much evidence it has for its prediction---high values indicate the model is uncertain about the tissue class, typically at organ boundaries or in under-represented anatomy. From the trained model's Dirichlet output, per-organ epistemic and aleatoric uncertainty maps are extracted. For each organ in each test slice, mean uncertainty is computed within the organ mask and at organ boundaries (dilated minus eroded mask, 3\,px kernel). Calibration is evaluated via the Expected Calibration Error (ECE) over 15 confidence bins, and the signal is tested under distribution shift (image corruption and cross-modality transfer).
+
+\subsubsection{Lens 2: Explainability Grounding.}
+\textbf{Trust signal}: background attention fraction from Grad-CAM~\cite{selvaraju2017gradcam}. This measures the degree to which the model's prediction relies on non-organ image regions rather than the organ itself or its anatomical neighbours---a proxy for reasoning fragility, since predictions grounded in organ-specific features should be more robust than those depending on incidental scene context. Grad-CAM is computed at the last encoder block ($512$ channels, $16{\times}16$ spatial resolution) for each predicted organ. The upsampled activation map is decomposed into three attention fractions: \emph{target} (top-50\% activation falling on the organ's own predicted mask), \emph{contextual} (on other organs), and \emph{background} (on non-organ pixels). These three fractions sum to~1.
+
+\subsubsection{Lens 3: 3D Shape Plausibility.}
+\textbf{Trust signal}: plausibility score, defined as the mean absolute $z$-score of an organ's 3D shape metrics relative to training reference distributions. This measures how anatomically normal the predicted organ looks when reconstructed in 3D---catching failures such as fragmented volumes, impossible topologies, or abnormal extent that are invisible in any individual 2D slice. Per-patient 2D predictions are stacked into 3D volumes, and five shape metrics are computed per organ: surface smoothness (gradient-magnitude variance), compactness ($36\pi V^2 / A^3$), number of connected components, total volume, and normalised presence span. Reference distributions are built from 16 training subjects. The same analysis is applied to the training ground truth itself to test whether the framework detects the pancreas annotation anomaly (presence in 77\% of CT slices).
+
+\subsubsection{Lens 4: Organ-Instance Graph.}
+\textbf{Trust signal}: correction confidence---how decisively the graph network endorses or questions the base model's prediction for a given organ in a given slice. This measures relational consistency: whether an organ's prediction agrees with what its spatial and volumetric neighbours suggest. When a liver appears in a slice where no other upper-abdominal organs are present, or a kidney is predicted without its bilateral partner, the graph produces an uncertain, high-entropy correction---flagging relational incoherence that pixel-level uncertainty is blind to.
+
+A graph is constructed per patient in which each node represents one organ in one slice (after stride-3 subsampling), carrying a 16-dimensional feature vector: organ one-hot (7), predicted probability, epistemic and aleatoric uncertainty, normalised area, centroid $(x,y)$, compactness, mean intensity, and slice position. Two edge types capture different information channels. \emph{Intra-slice} edges fully connect all organ pairs co-occurring in a slice, with features encoding centroid distance, contact pixels, and a co-occurrence prior from training. \emph{Inter-slice} edges connect the same organ across consecutive sampled slices, with features encoding area change, centroid displacement, and embedding similarity. A typical test patient produces ${\sim}300$ nodes and ${\sim}700$ edges.
+
+A Graph Attention Network~(GAT) with heterogeneous attention (separate parameters for intra- and inter-slice edges) processes this graph. Architectures from 2 to 8 layers are evaluated (message-passing reach of 6--24 slices). The GAT outputs a per-node correction vector; its correction confidence is analysed (entropy of the softmaxed output for the target class) and its attention weights as interpretable organ-dependency maps. Leave-one-organ-out ablation---removing all nodes of one organ and re-running the GAT---quantifies pairwise relational dependencies: the change in corrections to remaining organs measures how much each organ's representation depends on its neighbours.
+
+
+% ============================================================
+\section{Results and Discussion}
+% ============================================================
+
+\subsubsection{Baseline and the Trust Problem.}
+The model achieves 0.87 mean foreground Dice across seven organs, ranging from 0.84 (spleen, stomach) to 0.92 (right kidney). However, among organ instances actually present in a slice, 23\% fall below Dice\,0.80. The per-slice distribution is bimodal: most slices exceed 0.85, but a long tail collapses below 0.40 at organ appearance/disappearance boundaries. A clinician cannot distinguish the reliable 77\% from the unreliable 23\% without an external trust signal. Table~\ref{tab:lenses} summarises each lens's discriminative power using two complementary metrics: Spearman's $\rho$, which measures how monotonically each trust signal tracks per-organ Dice across slices (a strong $|\rho|$ means the signal reliably ranks organs from well- to poorly-segmented), and AUROC for the binary task of predicting segmentation failure (Dice\,$<$\,0.70), which measures how well each signal separates acceptable from unacceptable predictions regardless of ranking. Together, they assess whether a trust signal is both ordinally informative ($\rho$) and practically useful for reject-or-accept decisions (AUROC).
+
+\begin{table}[t]
+\centering
+\caption{Trust lens summary. AUROC predicts Dice\,$<$\,0.70. Spearman $\rho$: correlation of each scalar trust signal with per-organ Dice.}\label{tab:lenses}
+\setlength{\tabcolsep}{3.5pt}
+\small
+\begin{tabular}{@{}llccl@{}}
+\toprule
+ & Trust signal & $\rho$ & AUROC & Blind spot \\
+\midrule
+L1 Uncertainty & Epistemic $K/S$ & $-$0.869 & 0.963 & OOD shift \\
+L2 Explainability & Background attn. & $-$0.329 & 0.750 & Encoder resolution \\
+L3 Plausibility & Mean $|z|$-score & $-$0.701 & 0.958 & Needs full volume \\
+L4 Graph & Correction conf. & +0.501 & 0.917 & Slice redundancy \\
+\midrule
+\multicolumn{2}{@{}l}{All node features (logistic reg.)} & & \textbf{0.994} & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Reliability: Uncertainty In-Distribution, Plausibility Beyond.}
+The evidential model is well-calibrated (ECE\,=\,0.016): observed accuracy tracks predicted confidence closely across all probability bins. Epistemic uncertainty, despite a compressed range (median 0.04--0.05), correlates strongly with Dice ($\rho = {-}0.869$), making it a powerful in-distribution trust signal. Boundary pixels receive elevated epistemic uncertainty (0.07--0.09 vs.\ 0.04--0.05 for interiors), confirming the model recognises organ boundaries as harder.
+
+Under distribution shift, however, this signal inverts. Gaussian noise degrades Dice from 0.87 to 0.42 at severity\,5, and contrast collapse reaches 0.40---yet epistemic uncertainty \emph{decreases} from 0.026 to 0.020. Cross-modality transfer to MR produces Dice\,=\,0.35 with epistemic uncertainty 0.023, \emph{below} the clean baseline. The mechanism is structural: severe corruption produces diffuse activations that, after softplus, generate near-uniform evidence across classes, inflating Dirichlet strength $S$ and mechanically reducing $K/S$. The model becomes confidently wrong---precisely confirming the concerns of Shen et al.~\cite{shen2024mirage}. A deployment relying solely on evidential uncertainty would accept corrupted predictions when it should reject them.
+
+{\tolerance=400 3D plausibility provides the complementary signal. Stacking predictions into volumetric meshes and scoring shape metrics against training references achieves AUROC\,=\,0.958 for detecting failures---the strongest standalone lens.
+The plausibility--Dice correlation ($r{=}{-}0.701$, $p{=}0.005$) validates 3D shape coherence as a trust signal operating on fundamentally different information than pixel-level uncertainty.\par}
+
+\subsubsection{Interpretability: Spatial Reasoning and Organ Dependencies.}
+Grad-CAM at the deepest encoder block reveals that 81--97\% of activation falls on background, with only 1--5\% on the target organ. Rather than a failure, this exposes the architecture's reasoning: at $16{\times}16$ resolution, the encoder builds a holistic scene representation---organ positions relative to body geometry---that the decoder refines through skip connections. The model segments organs by context, not direct inspection. Stomach shows the highest background attention (97\%), consistent with its variable morphology requiring maximal contextual inference. Left kidney shows the highest contextual attention (16\%), likely using bilateral symmetry with the right kidney. Background attention correlates weakly with lower Dice ($r = {-}0.329$), functioning as a fragility indicator: predictions grounded in organ-specific features are more robust, but context-based reasoning works adequately in-distribution.
+
+The organ-instance graph reveals relational structure inaccessible to pixel-level methods. The learned $7{\times}7$ attention matrix correlates with anatomical co-occurrence ($r{=}0.488$, $p{=}0.025$) but is not simply recapitulating it: gallbladder--stomach attention (0.618) is disproportionately strong relative to co-occurrence, indicating the GNN discovered that spatial proximity is more informative than co-appearance frequency. Leave-one-organ-out ablation quantifies functional dependencies: removing gallbladder devastates stomach corrections (impact 0.921), while the reverse causes only 0.378---an asymmetry reflecting anatomy (gallbladder constrains stomach position, not vice versa). Removing liver disrupts left kidney (0.707) and spleen (0.490), confirming its role as dominant landmark. Right kidney removal has least impact (0.146): the most independent organ.
+
+The GNN's deepest contribution to trustworthiness emerges from its correction confidence. At 6 layers of message passing, correction confidence for the target class correlates with Dice at $\rho = {+}0.501$---a signal that \emph{strengthens with depth} (from $+0.388$ at 2\,layers to $+0.501$ at 6\,layers, receding to $+0.427$ at 8\,layers as overfitting begins). The mechanism is interpretable: when an organ's prediction is consistent with its relational context, the GNN commits to a confident correction; when it is inconsistent---liver predicted where no upper-abdominal organs co-occur, or a kidney without its bilateral partner---the correction becomes uncertain. This relational incoherence signal is blind to pixel-level confidence and thus complements Lens\,1. Inter-slice information flow remains modest (intra-slice impact exceeds cross-slice by 150:1 at 2\,layers, improving to 50:1 at 8\,layers), reflecting the dataset's extreme slice redundancy rather than an architectural limitation. Combining all graph-derived signals achieves AUROC\,=\,0.994 for failure prediction.
+
+\subsubsection{Cross-Lens Disagreement.}
+Binarising Lenses~1--3 at their medians produces an 8-cell disagreement matrix. The ``all trustworthy'' cell (TTT) achieves Dice 0.891; ``all untrustworthy'' (UUU) achieves 0.680. The dangerous intermediate: predictions trusted by uncertainty but flagged by both explainability and plausibility (TUU) achieve Dice 0.803---passing a single-lens filter despite concerning structural and reasoning properties. These are the clinically critical cases: confident yet fragile, well-calibrated yet structurally implausible, invisible to any individual metric.
+
+\subsubsection{Limitations.}
+The test set comprises only 2 patients (484 slices), limiting statistical power for the disagreement analysis to 14 organ-subject pairs. Grad-CAM at $16{\times}16$ resolution conflates spatial reasoning with architectural artifacts; multi-scale analysis would clarify the distinction. The GNN's inter-slice flow is bounded by the dataset's slice redundancy; thicker-slice or multi-phase data would better test volumetric reasoning.
+
+Despite these constraints, the central finding is robust: these four lenses fail in genuinely different ways---uncertainty misses distribution shift, explainability misses structural implausibility, plausibility misses pixel-level ambiguity, and the graph misses isolated-organ failures. No single metric captures all failure modes. Multi-dimensional trust assessment is not an improvement over single-lens evaluation; it is a qualitatively different capability.
+
+
+% ============================================================
+\begin{thebibliography}{15}
+\small
+
+\bibitem{isensee2021nnu}
+Isensee, F., Jaeger, P.F., Kohl, S.A., Petersen, J., Maier-Hein, K.H.: nnU-Net: a self-configuring method for deep learning-based biomedical image segmentation. Nat.\ Methods \textbf{18}(2), 203--211 (2021)
+
+\bibitem{sensoy2018evidential}
+Sensoy, M., Kaplan, L., Kandemir, M.: Evidential deep learning to quantify classification uncertainty. In: NeurIPS (2018)
+
+\bibitem{curvas2025}
+Riera-Mar\'in, M., et al.: Calibration and uncertainty for multiRater volume assessment in multiorgan segmentation (CURVAS) challenge results. arXiv:2505.08685 (2025)
+
+\bibitem{lambert2024trustworthy}
+Lambert, B., Forbes, F., Doyle, S., Dehaene, H., Dojat, M.: Trustworthy clinical AI solutions: A unified review of uncertainty quantification in DL models for medical image analysis. Artif.\ Intell.\ Med.\ \textbf{150}, 102830 (2024)
+
+\bibitem{li2023regionedl}
+Li, H., Nan, Y., Del Ser, J., Yang, G.: Region-based evidential deep learning to quantify uncertainty and improve robustness of brain tumor segmentation. Neural Comput.\ Appl.\ \textbf{35}, 22071--22085 (2023)
+
+\bibitem{zou2025devis}
+Zou, K., et al.: Towards reliable medical image segmentation by modeling evidential calibrated uncertainty. IEEE Trans.\ Med.\ Imaging (2025)
+
+\bibitem{tan2025edlseg}
+Tan, H.S., Wang, K., McBeth, R.: Uncertainty-error correlations in evidential deep learning models for biomedical segmentation. In: TAAI~2024, CCIS, vol.~2414. Springer (2025)
+
+\bibitem{hong2024ood}
+Hong, Z., et al.: Out-of-distribution detection in medical image analysis: A survey. arXiv:2404.18279 (2024)
+
+\bibitem{shen2024mirage}
+Shen, M., et al.: Are uncertainty quantification capabilities of evidential deep learning a mirage? In: NeurIPS, vol.~37, pp.~107830--107864 (2024)
+
+\bibitem{okada2015abdominal}
+Okada, T., et al.: Abdominal multi-organ segmentation from CT images using conditional shape--location and unsupervised intensity priors. Med.\ Image Anal.\ \textbf{26}(1), 1--18 (2015)
+
+\bibitem{selvaraju2017gradcam}
+Selvaraju, R.R., et al.: Grad-CAM: Visual explanations from deep networks via gradient-based localization. In: ICCV, pp.~618--626 (2017)
+
+\bibitem{sxai2024survey}
+Shao, Z., et al.: Self-eXplainable AI for medical image analysis: A survey and new outlooks. arXiv:2410.02331 (2024)
+
+\bibitem{xai_segmentation_survey2024}
+Defined, S., et al.: Explainable AI (XAI) in image segmentation in medicine, industry, and beyond: A survey. Inf.\ Fusion \textbf{112}, 102580 (2024)
+
+\bibitem{arrgcn2023}
+He, Y., et al.: ARR-GCN: Anatomy-relation reasoning graph convolutional network for automatic fine-grained segmentation. IEEE J.\ Biomed.\ Health Inform.\ \textbf{27}(8), 3760--3771 (2023)
+
+\bibitem{gao2024edlsurvey}
+Gao, J., et al.: A comprehensive survey on evidential deep learning and its applications. arXiv:2409.04720 (2024)
+
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,86 @@
+{
+  "data_root": "../pack/processed_data",
+  "checks": {
+    "ct_256_train_intensity": {
+      "mean_min": -0.06440787353245057,
+      "mean_max": 0.8080968864965427,
+      "mean_mean": 0.32432234638870105
+    },
+    "ct_256_val_intensity": {
+      "mean_min": -0.08509306824909783,
+      "mean_max": 0.9475460609777879,
+      "mean_mean": 0.4758874578477697
+    },
+    "ct_256_test_intensity": {
+      "mean_min": -0.05671784028185427,
+      "mean_max": 0.6946687963767225,
+      "mean_mean": 0.21639604610013585
+    },
+    "mr_256_train_intensity": {
+      "mean_min": -0.004443157872838235,
+      "mean_max": 0.6956690459038415,
+      "mean_mean": 0.08899110674150876
+    },
+    "mr_256_val_intensity": {
+      "mean_min": -0.0032369278627051145,
+      "mean_max": 0.8163497194655759,
+      "mean_mean": 0.09121695078244786
+    },
+    "mr_256_test_intensity": {
+      "mean_min": -0.003941593424587079,
+      "mean_max": 0.748802073511739,
+      "mean_mean": 0.092328286982134
+    },
+    "ct_256_train_count": {
+      "expected": 3389,
+      "actual": 3389,
+      "pass": true
+    },
+    "ct_256_val_count": {
+      "expected": 382,
+      "actual": 382,
+      "pass": true
+    },
+    "ct_256_test_count": {
+      "expected": 484,
+      "actual": 484,
+      "pass": true
+    },
+    "mr_256_train_count": {
+      "expected": 1738,
+      "actual": 1738,
+      "pass": true
+    },
+    "mr_256_val_count": {
+      "expected": 254,
+      "actual": 254,
+      "pass": true
+    },
+    "mr_256_test_count": {
+      "expected": 236,
+      "actual": 236,
+      "pass": true
+    },
+    "orientation": {
+      "flip_ct": true,
+      "ct_liver_x": 147.84426936533208,
+      "mr_liver_x": 106.78937874601463,
+      "reason": "CT liver on right side, MR liver on left - flip CT to match MR"
+    },
+    "ct_256_pancreas_presence": {
+      "count": 2593,
+      "total": 3389,
+      "rate": 76.51224550014753
+    },
+    "mr_256_pancreas_presence": {
+      "count": 1178,
+      "total": 1738,
+      "rate": 67.77905638665132
+    },
+    "dtype": {
+      "image": "float64",
+      "label": "uint8"
+    }
+  },
+  "pass": true
+}

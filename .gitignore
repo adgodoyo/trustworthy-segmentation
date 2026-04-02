@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# OS
+.DS_Store
+Icon*
+
+# IDE
+.vscode/
+.idea/
+
+# Claude / AI assistant artifacts
+.claude/
+
+# Large binary outputs (not tracked)
+checkpoints/**/*.pt
+outputs/predictions/
+logs/*/
+!logs/.gitkeep
+
+# LaTeX build artifacts
+report/*.aux
+report/*.log
+report/*.fdb_latexmk
+report/*.fls
+report/*.synctex.gz
+report/*.out
+report/*.bbl
+report/*.blg
+
+# PDFs (except report and paper figures)
+*.pdf
+!report/Report.pdf
+
+# Instruction / planning files (not part of the codebase)
+PROJECT_PLAN.md
+RESULTS_ANALYSIS.md
+ANALYSIS_REPORT.md
+EDA_SUMMARY.md
+
+# Data (must be provided separately)
+pack/
+processed_data/
+
+# Pytest cache
+.pytest_cache/
+
+# Misc
+*.egg
+.tox/

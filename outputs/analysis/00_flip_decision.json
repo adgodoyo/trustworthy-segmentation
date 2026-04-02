@@ -1,0 +1,6 @@
+{
+  "flip_ct": true,
+  "ct_liver_x": 147.84426936533208,
+  "mr_liver_x": 106.78937874601463,
+  "reason": "CT liver on right side, MR liver on left - flip CT to match MR"
+}

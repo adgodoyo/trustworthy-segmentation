@@ -1,0 +1,6 @@
+strategy,coverage_at_dice_0.7,coverage_at_dice_0.75,coverage_at_dice_0.8,coverage_at_dice_0.85,coverage_at_dice_0.9
+No filtering,1.0,1.0,1.0,0.0,0.0
+Lens 1 (Uncertainty),1.0,1.0,1.0,0.9893842887473461,0.7685774946921444
+Lens 2 (Explainability),1.0,1.0,1.0,0.8646496815286624,0.6778131634819533
+Combined,1.0,1.0,1.0,0.9899150743099787,0.7924628450106157
+Any Lens Flags,1.0,1.0,1.0,0.9246284501061571,0.7600849256900213
